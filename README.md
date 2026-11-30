@@ -27,6 +27,9 @@ Install-Module DNSHealth
 - [Read-DmarcPolicy](./Docs/Read-DmarcPolicy.md)
 - [Read-MtaStsPolicy](./Docs/Read-MtaStsPolicy.md)
 ## Records
+- [Add-MailProvider](./Docs/Add-MailProvider.md)
+- [Get-MailProvider](./Docs/Get-MailProvider.md)
+- [Read-AutoDiscoverRecord](./Docs/Read-AutoDiscoverRecord.md)
 - [Read-DkimRecord](./Docs/Read-DkimRecord.md)
 - [Read-MtaStsRecord](./Docs/Read-MtaStsRecord.md)
 - [Read-MXRecord](./Docs/Read-MXRecord.md)
@@ -34,6 +37,7 @@ Install-Module DNSHealth
 - [Read-SpfRecord](./Docs/Read-SpfRecord.md)
 - [Read-TlsRptRecord](./Docs/Read-TlsRptRecord.md)
 - [Read-WhoisRecord](./Docs/Read-WhoisRecord.md)
+- [Remove-MailProvider](./Docs/Remove-MailProvider.md)
 ## Resolver
 - [Resolve-DnsHttpsQuery](./Docs/Resolve-DnsHttpsQuery.md)
 - [Set-DnsResolver](./Docs/Set-DnsResolver.md)
