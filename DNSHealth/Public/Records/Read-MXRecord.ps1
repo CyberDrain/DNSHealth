@@ -73,13 +73,13 @@ function Read-MXRecord {
     elseif ($Result.Status -ne 0 -or -not ($Result.Answer)) {
         if ($Result.Status -eq 3) {
             $ValidationFails.Add($NoMxValidation) | Out-Null
-            $MXResults.MailProvider = Get-Content "$($MyInvocation.MyCommand.Module.ModuleBase)\MailProviders\Null.json" | ConvertFrom-Json
+            $MXResults.MailProvider = Get-MailProvider -Name 'Null' | Select-Object -First 1
             $MXResults.Selectors = $MXResults.MailProvider.Selectors
         }
 
         else {
             $ValidationFails.Add($NoMxValidation) | Out-Null
-            $MXResults.MailProvider = Get-Content "$($MyInvocation.MyCommand.Module.ModuleBase)\MailProviders\Null.json" | ConvertFrom-Json
+            $MXResults.MailProvider = Get-MailProvider -Name 'Null' | Select-Object -First 1
             $MXResults.Selectors = $MXResults.MailProvider.Selectors
         }
         $MXRecords = $null
@@ -101,49 +101,45 @@ function Read-MXRecord {
         $MXRecords = $MXRecords | Sort-Object -Property Priority
 
         # Attempt to identify mail provider based on MX record
-        if (Test-Path "$($MyInvocation.MyCommand.Module.ModuleBase)\MailProviders") {
-            $ReservedVariables = @{
-                'DomainNameDashNotation' = $Domain -replace '\.', '-'
-            }
-            if ($MXRecords.Hostname -eq '') {
-                $ValidationFails.Add($NoMxValidation) | Out-Null
-                $MXResults.MailProvider = Get-Content "$($MyInvocation.MyCommand.Module.ModuleBase)\MailProviders\Null.json" | ConvertFrom-Json
-            }
+        $ReservedVariables = @{
+            'DomainNameDashNotation' = $Domain -replace '\.', '-'
+        }
+        if ($MXRecords.Hostname -eq '') {
+            $ValidationFails.Add($NoMxValidation) | Out-Null
+            $MXResults.MailProvider = Get-MailProvider -Name 'Null' | Select-Object -First 1
+        }
 
-            else {
-                $ProviderList = Get-ChildItem "$($MyInvocation.MyCommand.Module.ModuleBase)\MailProviders" -Exclude '_template.json' | ForEach-Object {
-                    try { Get-Content $_ | ConvertFrom-Json -ErrorAction Stop }
-                    catch { Write-Verbose $_.Exception.Message }
-                }
-                $ProviderMatched = $false
-                foreach ($Record in $MXRecords) {
-                    foreach ($Provider in $ProviderList) {
-                        try {
-                            if ($Record.Hostname -match $Provider.MxMatch) {
-                                $MXResults.MailProvider = $Provider
-                                if (($Provider.SpfReplace | Measure-Object | Select-Object -ExpandProperty Count) -gt 0) {
-                                    $ReplaceList = [System.Collections.Generic.List[string]]::new()
-                                    foreach ($Var in $Provider.SpfReplace) {
-                                        if ($ReservedVariables.Keys -contains $Var) {
-                                            $ReplaceList.Add($ReservedVariables.$Var) | Out-Null
-                                        } else {
-                                            $ReplaceList.Add($Matches.$Var) | Out-Null
-                                        }
+        else {
+            # Custom providers come first, then built-ins; first match wins
+            $ProviderList = @(Get-MailProvider)
+            $ProviderMatched = $false
+            foreach ($Record in $MXRecords) {
+                foreach ($Provider in $ProviderList) {
+                    try {
+                        if ($Record.Hostname -match $Provider.MxMatch) {
+                            $MXResults.MailProvider = $Provider
+                            if (($Provider.SpfReplace | Measure-Object | Select-Object -ExpandProperty Count) -gt 0) {
+                                $ReplaceList = [System.Collections.Generic.List[string]]::new()
+                                foreach ($Var in $Provider.SpfReplace) {
+                                    if ($ReservedVariables.Keys -contains $Var) {
+                                        $ReplaceList.Add($ReservedVariables.$Var) | Out-Null
+                                    } else {
+                                        $ReplaceList.Add($Matches.$Var) | Out-Null
                                     }
                                 }
-
-                                $ExpectedInclude = $Provider.SpfInclude -f ($ReplaceList -join ', ')
-                                # Set ExpectedInclude and Selector fields based on provider details
-                                $MXResults.ExpectedInclude = $ExpectedInclude
-                                $MXResults.Selectors = $Provider.Selectors
-                                $ProviderMatched = $true
-                                break
                             }
-                        } catch { Write-Verbose $_.Exception.Message }
-                    }
-                    if ($ProviderMatched) {
-                        break
-                    }
+
+                            $ExpectedInclude = $Provider.SpfInclude -f ($ReplaceList -join ', ')
+                            # Set ExpectedInclude and Selector fields based on provider details
+                            $MXResults.ExpectedInclude = $ExpectedInclude
+                            $MXResults.Selectors = $Provider.Selectors
+                            $ProviderMatched = $true
+                            break
+                        }
+                    } catch { Write-Verbose $_.Exception.Message }
+                }
+                if ($ProviderMatched) {
+                    break
                 }
             }
         }
