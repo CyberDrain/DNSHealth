@@ -89,10 +89,14 @@ function Read-DmarcPolicy {
     }
 
     # A subdomain without its own record is covered by the nearest parent's subdomain policy (RFC 7489 6.6.3).
+    # The walk stops at the organizational domain; a record published on a public suffix does not apply.
     $PolicyDomain = $Domain
     if ($RecordCount -eq 0 -and $Query.Status -in 0, 3) {
         $Labels = $Domain.Split('.')
-        for ($i = 1; $i -le $Labels.Count - 2; $i++) {
+        $OrgDomain = Get-OrganizationalDomain -Domain $Domain
+        $ParentCount = 0
+        if ($OrgDomain) { $ParentCount = $Labels.Count - $OrgDomain.Split('.').Count }
+        for ($i = 1; $i -le $ParentCount; $i++) {
             $Parent = $Labels[$i..($Labels.Count - 1)] -join '.'
             $ParentQuery = Resolve-DnsHttpsQuery -RecordType 'TXT' -Domain "_dmarc.$Parent" -ErrorAction Stop
             $ParentRecords = @($ParentQuery.Answer | Where-Object { $_.data -match '^v=DMARC1' })
@@ -110,6 +114,10 @@ function Read-DmarcPolicy {
             }
         }
     }
+
+    # Report addresses inside the same organizational domain need no external authorization record (RFC 7489 7.1).
+    $PolicyOrgDomain = Get-OrganizationalDomain -Domain $PolicyDomain
+    if (-not $PolicyOrgDomain) { $PolicyOrgDomain = $PolicyDomain }
 
     if ($Query.Status -eq 2 -and $Query.AD -eq $false) {
         $ValidationFails.Add('DNSSEC validation failed.') | Out-Null
@@ -164,7 +172,7 @@ function Read-DmarcPolicy {
                     else {
                         $ReportEmailsSet = $true
                         if ($MailTo -match '^mailto:(?<Email>.+@(?<Domain>[^!]+?))(?:!(?<SizeLimit>[0-9]+[kmgt]?))?$') {
-                            if ($ReportDomains -notcontains $Matches.Domain -and $Matches.Domain -ne $PolicyDomain) {
+                            if ($ReportDomains -notcontains $Matches.Domain -and (Get-OrganizationalDomain -Domain $Matches.Domain) -ne $PolicyOrgDomain) {
                                 $ReportDomains.Add($Matches.Domain) | Out-Null
                             }
                             $DmarcAnalysis.ReportingEmails.Add($Matches.Email) | Out-Null
@@ -186,7 +194,7 @@ function Read-DmarcPolicy {
                     if ($MailTo -notmatch '^mailto:') { $ValidationFails.Add("Forensic report email must begin with 'mailto:', multiple addresses must be separated by commas - found $($Tag.Value)") | Out-Null }
                     else {
                         if ($MailTo -match '^mailto:(?<Email>.+@(?<Domain>[^!]+?))(?:!(?<SizeLimit>[0-9]+[kmgt]?))?$') {
-                            if ($ReportDomains -notcontains $Matches.Domain -and $Matches.Domain -ne $PolicyDomain) {
+                            if ($ReportDomains -notcontains $Matches.Domain -and (Get-OrganizationalDomain -Domain $Matches.Domain) -ne $PolicyOrgDomain) {
                                 $ReportDomains.Add($Matches.Domain) | Out-Null
                             }
                             $DmarcAnalysis.ForensicEmails.Add($Matches.Email) | Out-Null
